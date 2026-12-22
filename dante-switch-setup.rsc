@@ -1,5 +1,5 @@
 # dante-switch-setup.rsc (RouterOS v7, reviewed for 7.25.3)
-# Dedicated Dante switch. ether1 is the uplink that gives the switch itself internet access.
+# Dedicated Dante switch. Port 1 (internet) is the uplink that gives the switch itself internet access.
 # The clients on the Dante ports get no gateway and cannot reach the internet through the switch.
 
 # Wait for the interfaces to appear after the reset.
@@ -9,12 +9,24 @@
 /system identity
 set name=zwfm-dante-01
 
+# Name the ports after the numbers on the front panel: port 1 is the uplink, ports 2 to 24 are for Dante.
+/interface ethernet
+set [find default-name=ether1] name=internet
+:for i from=2 to=24 do={
+    :local n $i
+    :if ($i < 10) do={ :set n ("0" . $i) }
+    /interface ethernet set [find default-name=("ether" . $i)] name=("dante-" . $n)
+}
+
+# The SFP+ ports are not used.
+/interface ethernet set [find default-name~"^sfp"] disabled=yes
+
 # Enable IGMP snooping and run the local querier.
 /interface bridge
 add name=bridge-dante igmp-snooping=yes multicast-querier=yes
 
-# Add all Ethernet and SFP+ interfaces except the uplink to the bridge.
-:foreach i in=[/interface ethernet find where name!="ether1"] do={
+# Add the Dante ports to the bridge.
+:foreach i in=[/interface ethernet find where name~"^dante-"] do={
     :local ifName [/interface ethernet get $i name]
     /interface bridge port add bridge=bridge-dante interface=$ifName
 }
@@ -33,9 +45,9 @@ add address=192.168.168.0/24 dns-none=yes
 
 # On the uplink, accept only replies, SSH, WinBox and WebFig. Never route traffic between the uplink and the Dante network.
 /ip firewall filter
-add chain=input in-interface=ether1 connection-state=established,related action=accept
-add chain=input in-interface=ether1 protocol=tcp dst-port=22,80,443,8291 action=accept
-add chain=input in-interface=ether1 action=drop
+add chain=input in-interface=internet connection-state=established,related action=accept
+add chain=input in-interface=internet protocol=tcp dst-port=22,80,443,8291 action=accept
+add chain=input in-interface=internet action=drop
 add chain=forward action=drop
 
 # Turn off the management services that are not needed. Telnet and FTP send the password unencrypted.
@@ -48,7 +60,7 @@ set disable-ipv6=yes
 
 # Get an address, default route and DNS servers for the switch on the uplink.
 /ip dhcp-client
-:if ([:len [find where interface=ether1]] = 0) do={ add interface=ether1 }
+:if ([:len [find where interface=internet]] = 0) do={ add interface=internet }
 
 # Hardware QoS. Needs a supported Marvell Prestera switch chip, such as the one in the CRS326.
 # Based on the Dante example in the MikroTik Quality of Service documentation, with automap=yes.
