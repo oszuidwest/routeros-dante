@@ -1,15 +1,12 @@
 # RouterOS for Dante
 
-These scripts set up one MikroTik switch for a separate Dante audio network. The base script puts every Ethernet and SFP+ port except `ether1` on one bridge. It also runs a DHCP server that hands out no default gateway and no DNS servers. A computer with a second adapter for internet access can keep using that adapter for the internet.
+This script sets up one MikroTik switch for a separate Dante audio network. It puts every Ethernet and SFP+ port except `ether1` on one bridge. It also runs a DHCP server that hands out no default gateway and no DNS servers. A computer with a second adapter for internet access can keep using that adapter for the internet.
 
 `ether1` is the uplink to the office network. It gives the switch itself internet access, for example for updates. The clients on the Dante ports cannot reach the internet through the switch. They get no gateway, and the switch does not route traffic between the uplink and the Dante network.
 
-The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This switch has a Marvell 98DX3236 switch chip. The scripts were checked against RouterOS 7.25.3. Read the [RouterOS changelogs](https://mikrotik.com/download/changelogs) before you use another version. The scripts do not work on SwOS.
+The script is for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This switch has a Marvell 98DX3236 switch chip. The script was checked against RouterOS 7.25.3. Read the [RouterOS changelogs](https://mikrotik.com/download/changelogs) before you use another version. It does not work on SwOS.
 
-| Script | What it does |
-| --- | --- |
-| [dante-switch-setup.rsc](dante-switch-setup.rsc) | Runs after a configuration reset. It creates the bridge, turns on IGMP snooping and the local querier, and sets up DHCP. |
-| [dante-qos-crs3xx.rsc](dante-qos-crs3xx.rsc) | Optional. Import it once after the setup to turn on hardware QoS. It needs a supported Marvell Prestera switch chip. |
+[dante-switch-setup.rsc](dante-switch-setup.rsc) runs once after a configuration reset. It creates the bridge, turns on IGMP snooping and the local querier, sets up DHCP and the uplink, and turns on hardware QoS.
 
 | Setting | Value |
 | --- | --- |
@@ -29,7 +26,7 @@ The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This s
 
 1. Connect `ether1` to the office network and a management computer to one of the other ports. Do not connect any other port to the office network. Check for other DHCP servers and IGMP queriers on the Dante network. The subnet `192.168.168.0/24` must not overlap with the office network or with another adapter on the computer. SSH, WebFig and WinBox are open to the office network, so give every user account a strong password. WebFig on port 80 sends the password unencrypted. Port 443 only works after you enable the `www-ssl` service with a certificate.
 
-2. In WinBox, upload the base script under Files. Use the `flash` folder if the switch has one. Then check the model, the RouterOS version, the number of interfaces and the full path of the file.
+2. In WinBox, upload the script under Files. Use the `flash` folder if the switch has one. Then check the model, the RouterOS version, the number of interfaces and the full path of the file.
 
    ```routeros
    /system resource print
@@ -70,22 +67,18 @@ The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This s
 
 Once the 98DX3236 sees a querier, it can block unknown multicast. Addresses in `224.0.0.0/24` are an exception, and mDNS (`224.0.0.251`) is in that range. Dante PTP (`224.0.1.129` to `224.0.1.132`) and multicast audio are outside it. So check the multicast database (MDB) for the right receiver ports, even when every device shows up in Dante Controller.
 
-## Optional hardware QoS
+## Hardware QoS
 
-On a dedicated Dante network where every link is gigabit, you usually do not need QoS. Audinate requires QoS when the network has 100 Mbps devices, or a mix of 100 Mbps and gigabit links. On every port, this script trusts the DSCP values that the packets already carry. Dante Virtual Soundcard does not set DSCP values itself.
+On a dedicated Dante network where every link is gigabit, you usually do not need QoS. Audinate requires QoS when the network has 100 Mbps devices, or a mix of 100 Mbps and gigabit links. The script turns it on in both cases. On every port, it trusts the DSCP values that the packets already carry. Dante Virtual Soundcard does not set DSCP values itself.
 
 | Traffic | DSCP | Transmit queue |
 | --- | ---: | --- |
 | Time-critical PTP events | 56 | 7, sent first |
 | Marked audio and other PTP traffic | 46 | 5, sent next |
 
-The script relies on the automatic DSCP mapping in RouterOS (`automap=yes`), so start from the default QoS configuration. Upload the script, check the file path and import it once.
+The script relies on the automatic DSCP mapping in RouterOS (`automap=yes`). After the reset the switch has the default QoS configuration, which is what the script expects. The QoS part runs last, so if the switch chip does not support it, the rest of the setup is already done.
 
-```routeros
-/import flash/dante-qos-crs3xx.rsc
-```
-
-Then check the profiles, mappings and queues. Replace `ether2` with the port that goes to the receiver.
+Check the profiles, mappings and queues. Replace `ether2` with the port that goes to the receiver.
 
 ```routeros
 /interface ethernet switch print detail
@@ -100,9 +93,9 @@ On 7.25.3 you should see `qos-hw-offloading=yes`, `trust-l3=keep` and `strict-pr
 
 ## What was tested
 
-The base script was tested on RouterOS CHR 7.25.3 in QEMU with four virtual Ethernet interfaces. It ran both as a normal import and through `run-after-reset`. All four interfaces joined the bridge. DHCP offers and acknowledgments left out options 3 and 6, even when the client asked for them. Packet captures showed IGMP queries. They also showed that the bridge did not flood test multicast traffic to all ports.
+An earlier version of the script, without the uplink and QoS parts, was tested on RouterOS CHR 7.25.3 in QEMU with four virtual Ethernet interfaces. It ran both as a normal import and through `run-after-reset`. All four interfaces joined the bridge. DHCP offers and acknowledgments left out options 3 and 6, even when the client asked for them. Packet captures showed IGMP queries. They also showed that the bridge did not flood test multicast traffic to all ports.
 
-CHR has no Marvell switch chip. Hardware offloading, the QoS import and audio with real Dante devices are still unverified on the CRS326.
+CHR has no Marvell switch chip. Hardware offloading, QoS and audio with real Dante devices are still unverified on the CRS326. The uplink and its firewall rules are not tested yet.
 
 ## References
 
