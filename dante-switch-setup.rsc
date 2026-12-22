@@ -1,5 +1,6 @@
 # dante-switch-setup.rsc (RouterOS v7)
-# Minimal configuration for a dedicated Dante switch with no WAN or internet access.
+# Dedicated Dante switch. ether1 is the uplink that gives the switch itself internet access.
+# The clients on the Dante ports get no gateway and cannot reach the internet through the switch.
 
 # Wait for the interfaces to appear after the reset.
 :delay 15s
@@ -8,8 +9,8 @@
 /interface bridge
 add name=bridge-dante igmp-snooping=yes multicast-querier=yes
 
-# Add all Ethernet and SFP+ interfaces to the bridge.
-:foreach i in=[/interface ethernet find] do={
+# Add all Ethernet and SFP+ interfaces except the uplink to the bridge.
+:foreach i in=[/interface ethernet find where name!="ether1"] do={
     :local ifName [/interface ethernet get $i name]
     /interface bridge port add bridge=bridge-dante interface=$ifName
 }
@@ -25,3 +26,18 @@ add name=pool-dante ranges=192.168.168.101-192.168.168.200
 add address-pool=pool-dante interface=bridge-dante name=dhcp-dante disabled=no
 /ip dhcp-server network
 add address=192.168.168.0/24 dns-none=yes
+
+# Get an address, default route and DNS servers for the switch on the uplink.
+/ip dhcp-client
+add interface=ether1
+
+# On the uplink, accept only replies, WinBox and SSH. Never route traffic between the uplink and the Dante network.
+/ip firewall filter
+add chain=input in-interface=ether1 connection-state=established,related action=accept
+add chain=input in-interface=ether1 protocol=tcp dst-port=22,8291 action=accept
+add chain=input in-interface=ether1 action=drop
+add chain=forward action=drop
+
+# IPv6 has no firewall rules here, so turn it off.
+/ipv6 settings
+set disable-ipv6=yes
