@@ -62,7 +62,7 @@ Once the 98DX3236 sees a querier, it can block unknown multicast. Addresses in `
 
 ## Optional hardware QoS
 
-On a dedicated Dante network where every link is gigabit, you usually do not need QoS. Audinate requires QoS when the network has 100 Mbps devices, or a mix of 100 Mbps and gigabit links. On every port, this script trusts the DSCP values that the packets already carry. Dante Virtual Soundcard does not set DSCP values itself, so packets it sends get no priority.
+On a dedicated Dante network where every link is gigabit, you usually do not need QoS. Audinate requires QoS when the network has 100 Mbps devices, or a mix of 100 Mbps and gigabit links. On every port, this script trusts the DSCP values that the packets already carry. Dante Virtual Soundcard does not set DSCP values itself.
 
 | Traffic | DSCP | Transmit queue |
 | --- | ---: | --- |
