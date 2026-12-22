@@ -31,10 +31,10 @@ add address=192.168.168.0/24 dns-none=yes
 /ip dhcp-client
 add interface=ether1
 
-# On the uplink, accept only replies, WinBox and SSH. Never route traffic between the uplink and the Dante network.
+# On the uplink, accept only replies, SSH, WinBox and WebFig. Never route traffic between the uplink and the Dante network.
 /ip firewall filter
 add chain=input in-interface=ether1 connection-state=established,related action=accept
-add chain=input in-interface=ether1 protocol=tcp dst-port=22,8291 action=accept
+add chain=input in-interface=ether1 protocol=tcp dst-port=22,80,443,8291 action=accept
 add chain=input in-interface=ether1 action=drop
 add chain=forward action=drop
 

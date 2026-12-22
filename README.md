@@ -18,7 +18,7 @@ The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This s
 | DHCP pool | `192.168.168.101` to `192.168.168.200` |
 | DHCP options 3 and 6 (gateway and DNS) | Not sent |
 | Uplink | `ether1`, DHCP client |
-| Open on the uplink | WinBox (8291) and SSH (22) |
+| Open on the uplink | SSH (22), WebFig (80 and 443) and WinBox (8291) |
 | Routing between uplink and Dante network | Blocked |
 | IPv6 | Off |
 
@@ -27,7 +27,7 @@ The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This s
 > [!WARNING]
 > The reset deletes the current configuration and skips the automatic backup. User accounts are kept. If you might need the old configuration again, save a backup somewhere other than the switch. If the import fails, the switch can end up without a management IP address. Before you reset, make sure you can log in locally with MAC WinBox or the serial console. Both work without an IP address.
 
-1. Connect `ether1` to the office network and a management computer to one of the other ports. Do not connect any other port to the office network. Check for other DHCP servers and IGMP queriers on the Dante network. The subnet `192.168.168.0/24` must not overlap with the office network or with another adapter on the computer. WinBox and SSH are open to the office network, so give every user account a strong password.
+1. Connect `ether1` to the office network and a management computer to one of the other ports. Do not connect any other port to the office network. Check for other DHCP servers and IGMP queriers on the Dante network. The subnet `192.168.168.0/24` must not overlap with the office network or with another adapter on the computer. SSH, WebFig and WinBox are open to the office network, so give every user account a strong password. WebFig on port 80 sends the password unencrypted. Port 443 only works after you enable the `www-ssl` service with a certificate.
 
 2. In WinBox, upload the base script under Files. Use the `flash` folder if the switch has one. Then check the model, the RouterOS version, the number of interfaces and the full path of the file.
 
