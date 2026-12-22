@@ -1,6 +1,8 @@
 # RouterOS for Dante
 
-These scripts set up one MikroTik switch for a separate Dante audio network. The base script puts every Ethernet and SFP+ port on one bridge. It also runs a DHCP server that hands out no default gateway and no DNS servers. A computer with a second adapter for internet access can keep using that adapter for the internet.
+These scripts set up one MikroTik switch for a separate Dante audio network. The base script puts every Ethernet and SFP+ port except `ether1` on one bridge. It also runs a DHCP server that hands out no default gateway and no DNS servers. A computer with a second adapter for internet access can keep using that adapter for the internet.
+
+`ether1` is the uplink to the office network. It gives the switch itself internet access, for example for updates. The clients on the Dante ports cannot reach the internet through the switch. They get no gateway, and the switch does not route traffic between the uplink and the Dante network.
 
 The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This switch has a Marvell 98DX3236 switch chip. The scripts were checked against RouterOS 7.25.3. Read the [RouterOS changelogs](https://mikrotik.com/download/changelogs) before you use another version. The scripts do not work on SwOS.
 
@@ -15,13 +17,17 @@ The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This s
 | Management address | `192.168.168.1/24` |
 | DHCP pool | `192.168.168.101` to `192.168.168.200` |
 | DHCP options 3 and 6 (gateway and DNS) | Not sent |
+| Uplink | `ether1`, DHCP client |
+| Open on the uplink | WinBox (8291) and SSH (22) |
+| Routing between uplink and Dante network | Blocked |
+| IPv6 | Off |
 
 ## Install the base configuration
 
 > [!WARNING]
 > The reset deletes the current configuration and skips the automatic backup. User accounts are kept. If you might need the old configuration again, save a backup somewhere other than the switch. If the import fails, the switch can end up without a management IP address. Before you reset, make sure you can log in locally with MAC WinBox or the serial console. Both work without an IP address.
 
-1. Connect a management computer directly to the switch. Keep the audio network separate from the office network. The scripts set up no WAN port and no firewall. Check for other DHCP servers and IGMP queriers on the network. The subnet must not overlap with another adapter on the computer.
+1. Connect `ether1` to the office network and a management computer to one of the other ports. Do not connect any other port to the office network. Check for other DHCP servers and IGMP queriers on the Dante network. The subnet `192.168.168.0/24` must not overlap with the office network or with another adapter on the computer. WinBox and SSH are open to the office network, so give every user account a strong password.
 
 2. In WinBox, upload the base script under Files. Use the `flash` folder if the switch has one. Then check the model, the RouterOS version, the number of interfaces and the full path of the file.
 
@@ -38,7 +44,7 @@ The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This s
    /system reset-configuration no-defaults=yes skip-backup=yes keep-users=yes run-after-reset=flash/dante-switch-setup.rsc
    ```
 
-4. Renew the DHCP lease on the management computer and connect to `192.168.168.1`. If you get no lease, set an unused static address such as `192.168.168.2/24` with no gateway. If the setup failed, look at the log and the current configuration before you change anything. Running the script again on a half-finished configuration can create duplicate entries or stop the import.
+4. Renew the DHCP lease on the management computer and connect to `192.168.168.1`. From the office network, use the address that `ether1` got from the office DHCP server. If you get no lease, set an unused static address such as `192.168.168.2/24` with no gateway. If the setup failed, look at the log and the current configuration before you change anything. Running the script again on a half-finished configuration can create duplicate entries or stop the import.
 
 ## Check the switch before you go on air
 
@@ -51,11 +57,15 @@ The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This s
 /ip dhcp-server network print detail
 /ip dhcp-server lease print
 /interface bridge mdb print detail
+/ip dhcp-client print detail
+/ip firewall filter print stats
+/system package update check-for-updates
 ```
 
-- The CRS326-24G-2S+RM should have 26 bridge ports, including both SFP+ ports. Active physical ports should show the `H` flag. The setting `hw=yes` on its own does not prove that hardware offloading works.
+- The CRS326-24G-2S+RM should have 25 bridge ports, including both SFP+ ports. `ether1` is not one of them. Active physical ports should show the `H` flag. The setting `hw=yes` on its own does not prove that hardware offloading works.
 - Check the IPv4 address and subnet mask of the Dante adapter. The lease should give no gateway and no DNS servers. Pick the right adapter in Dante Virtual Soundcard. Turn off Energy Efficient Ethernet (EEE) in the adapter driver if it has that option.
 - Run Wireshark on a receiving computer and look for IGMP queries and membership reports. On 7.25.3 the queries come from `192.168.168.1`. The bridge monitor can show `igmp-querier: none` even while the local querier sends queries.
+- `ether1` should be `bound` with an address from the office network. The update check should reach the MikroTik server.
 - In Dante Controller, check that the devices stay visible, the clock stays in sync and the audio has no dropouts. Test for at least ten minutes with the stream load you expect. Do it again after you reconnect a receiver.
 
 Once the 98DX3236 sees a querier, it can block unknown multicast. Addresses in `224.0.0.0/24` are an exception, and mDNS (`224.0.0.251`) is in that range. Dante PTP (`224.0.1.129` to `224.0.1.132`) and multicast audio are outside it. So check the multicast database (MDB) for the right receiver ports, even when every device shows up in Dante Controller.
