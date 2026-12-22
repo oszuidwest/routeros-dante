@@ -27,10 +27,6 @@ add address-pool=pool-dante interface=bridge-dante name=dhcp-dante disabled=no
 /ip dhcp-server network
 add address=192.168.168.0/24 dns-none=yes
 
-# Get an address, default route and DNS servers for the switch on the uplink.
-/ip dhcp-client
-add interface=ether1
-
 # On the uplink, accept only replies, SSH, WinBox and WebFig. Never route traffic between the uplink and the Dante network.
 /ip firewall filter
 add chain=input in-interface=ether1 connection-state=established,related action=accept
@@ -41,6 +37,10 @@ add chain=forward action=drop
 # IPv6 has no firewall rules here, so turn it off.
 /ipv6 settings
 set disable-ipv6=yes
+
+# Get an address, default route and DNS servers for the switch on the uplink.
+/ip dhcp-client
+:if ([:len [find where interface=ether1]] = 0) do={ add interface=ether1 }
 
 # Hardware QoS. Needs a supported Marvell Prestera switch chip, such as the one in the CRS326.
 # Based on the Dante example in the MikroTik Quality of Service documentation, with automap=yes.

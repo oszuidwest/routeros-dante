@@ -76,7 +76,7 @@ On a dedicated Dante network where every link is gigabit, you usually do not nee
 | Time-critical PTP events | 56 | 7, sent first |
 | Marked audio and other PTP traffic | 46 | 5, sent next |
 
-The script relies on the automatic DSCP mapping in RouterOS (`automap=yes`). After the reset the switch has the default QoS configuration, which is what the script expects. The QoS part runs last, so if the switch chip does not support it, the rest of the setup is already done.
+The script relies on the automatic DSCP mapping in RouterOS (`automap=yes`). After the reset the switch has the default QoS configuration, which is what the script expects. RouterOS checks the whole script before it runs it. On a device without a supported switch chip, such as CHR, the QoS commands are unknown and the script does nothing at all.
 
 Check the profiles, mappings and queues. Replace `ether2` with the port that goes to the receiver.
 
@@ -93,9 +93,16 @@ On 7.25.3 you should see `qos-hw-offloading=yes`, `trust-l3=keep` and `strict-pr
 
 ## What was tested
 
-An earlier version of the script, without the uplink and QoS parts, was tested on RouterOS CHR 7.25.3 in QEMU with four virtual Ethernet interfaces. It ran both as a normal import and through `run-after-reset`. All four interfaces joined the bridge. DHCP offers and acknowledgments left out options 3 and 6, even when the client asked for them. Packet captures showed IGMP queries. They also showed that the bridge did not flood test multicast traffic to all ports.
+The script was tested on RouterOS CHR 7.25.3 (arm64) in QEMU with four virtual Ethernet interfaces, through `run-after-reset`. CHR has no switch chip, so the test used a copy without the QoS part.
 
-CHR has no Marvell switch chip. Hardware offloading, QoS and audio with real Dante devices are still unverified on the CRS326. The uplink and its firewall rules are not tested yet.
+- `ether2` to `ether4` joined the bridge. `ether1` stayed out.
+- The switch got an address on `ether1` and reached the MikroTik update server.
+- From the uplink side, SSH and WebFig answered and telnet did not.
+- A second CHR on `ether2` got a lease with no gateway. It could not reach the uplink network, also not with `192.168.168.1` as a manual gateway. With the forward rule turned off, it could.
+
+An earlier test of the bridge and DHCP part showed that DHCP offers and acknowledgments leave out options 3 and 6, even when the client asks for them. Packet captures showed IGMP queries, and the bridge did not flood test multicast traffic to all ports.
+
+Hardware offloading, QoS and audio with real Dante devices are still unverified on the CRS326.
 
 ## References
 
