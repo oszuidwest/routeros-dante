@@ -6,10 +6,11 @@ This script sets up one MikroTik switch for a separate Dante audio network. It p
 
 The script is for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This switch has a Marvell 98DX3236 switch chip. The script was checked against RouterOS 7.25.3. Read the [RouterOS changelogs](https://mikrotik.com/download/changelogs) before you use another version. It does not work on SwOS.
 
-[dante-switch-setup.rsc](dante-switch-setup.rsc) runs once after a configuration reset. It creates the bridge, turns on IGMP snooping and the local querier, sets up DHCP and the uplink, and turns on hardware QoS.
+[dante-switch-setup.rsc](dante-switch-setup.rsc) runs once after a configuration reset. It names the switch, creates the bridge, turns on IGMP snooping and the local querier, sets up DHCP and the uplink, and turns on hardware QoS.
 
 | Setting | Value |
 | --- | --- |
+| Name | `zwfm-dante-01` |
 | Bridge | `bridge-dante`, with IGMP snooping and a local querier |
 | Management address | `192.168.168.1/24` |
 | DHCP pool | `192.168.168.101` to `192.168.168.200` |
@@ -17,6 +18,7 @@ The script is for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This swi
 | Uplink | `ether1`, DHCP client |
 | Open on the uplink | SSH (22), WebFig (80 and 443) and WinBox (8291) |
 | Routing between uplink and Dante network | Blocked |
+| Telnet, FTP and API | Off |
 | IPv6 | Off |
 
 ## Install the base configuration
@@ -26,7 +28,7 @@ The script is for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This swi
 
 1. Connect `ether1` to the office network and a management computer to one of the other ports. Do not connect any other port to the office network. Check for other DHCP servers and IGMP queriers on the Dante network. The subnet `192.168.168.0/24` must not overlap with the office network or with another adapter on the computer. SSH, WebFig and WinBox are open to the office network, so give every user account a strong password. WebFig on port 80 sends the password unencrypted. Port 443 only works after you enable the `www-ssl` service with a certificate.
 
-2. In WinBox, upload the script under Files. Use the `flash` folder if the switch has one. Then check the model, the RouterOS version, the number of interfaces and the full path of the file.
+2. Change the name in `/system identity` at the top of the script if this switch should not be called `zwfm-dante-01`. In WinBox, upload the script under Files. Use the `flash` folder if the switch has one. Then check the model, the RouterOS version, the number of interfaces and the full path of the file.
 
    ```routeros
    /system resource print
@@ -102,7 +104,7 @@ The script was tested on RouterOS CHR 7.25.3 (arm64) in QEMU with four virtual E
 
 An earlier test of the bridge and DHCP part showed that DHCP offers and acknowledgments leave out options 3 and 6, even when the client asks for them. Packet captures showed IGMP queries, and the bridge did not flood test multicast traffic to all ports.
 
-Hardware offloading, QoS and audio with real Dante devices are still unverified on the CRS326.
+On a CRS326-24G-2S+ (revision r2) the script ran through `run-after-reset` on RouterOS 7.20.8. All 25 ports joined `bridge-dante` with the `H` flag, and the QoS profiles and queues showed as hardware-offloaded. The switch was then updated to 7.25.3. The name and the service settings were set by hand on 7.25.3, with the same commands as in the script. Audio with real Dante devices is still unverified on the CRS326.
 
 ## References
 

@@ -5,6 +5,10 @@
 # Wait for the interfaces to appear after the reset.
 :delay 15s
 
+# Give every switch its own name.
+/system identity
+set name=zwfm-dante-01
+
 # Enable IGMP snooping and run the local querier.
 /interface bridge
 add name=bridge-dante igmp-snooping=yes multicast-querier=yes
@@ -33,6 +37,10 @@ add chain=input in-interface=ether1 connection-state=established,related action=
 add chain=input in-interface=ether1 protocol=tcp dst-port=22,80,443,8291 action=accept
 add chain=input in-interface=ether1 action=drop
 add chain=forward action=drop
+
+# Turn off the management services that are not needed. Telnet and FTP send the password unencrypted.
+/ip service
+set telnet,ftp,api,api-ssl disabled=yes
 
 # IPv6 has no firewall rules here, so turn it off.
 /ipv6 settings
