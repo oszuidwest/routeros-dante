@@ -1,29 +1,29 @@
 # RouterOS for Dante
 
-Configure a single MikroTik switch for an isolated Dante audio network. The base script puts all Ethernet and SFP+ ports on one bridge and runs a DHCP server without advertising a default gateway or DNS servers. A computer with a separate internet adapter can keep using that adapter for internet access.
+These scripts set up one MikroTik switch for a separate Dante audio network. The base script puts every Ethernet and SFP+ port on one bridge. It also runs a DHCP server that hands out no default gateway and no DNS servers. A computer with a second adapter for internet access can keep using that adapter for the internet.
 
-The target is a **MikroTik CRS326-24G-2S+RM** with a Marvell 98DX3236 switch chip running RouterOS 7.x Stable. The scripts were reviewed for **7.25.3**. Check the [RouterOS changelogs](https://mikrotik.com/download/changelogs) before using a different release. These scripts do not run on SwOS.
+The scripts are for the MikroTik CRS326-24G-2S+RM on RouterOS 7.x Stable. This switch has a Marvell 98DX3236 switch chip. The scripts were checked against RouterOS 7.25.3. Read the [RouterOS changelogs](https://mikrotik.com/download/changelogs) before you use another version. The scripts do not work on SwOS.
 
-| Script | Purpose |
+| Script | What it does |
 | --- | --- |
-| [dante-switch-setup.rsc](dante-switch-setup.rsc) | Run after a configuration reset to create the bridge, enable IGMP snooping and the local querier, and configure DHCP. |
-| [dante-qos-crs3xx.rsc](dante-qos-crs3xx.rsc) | Import once after setup to enable hardware QoS on a supported Marvell Prestera switch chip. |
+| [dante-switch-setup.rsc](dante-switch-setup.rsc) | Runs after a configuration reset. It creates the bridge, turns on IGMP snooping and the local querier, and sets up DHCP. |
+| [dante-qos-crs3xx.rsc](dante-qos-crs3xx.rsc) | Optional. Import it once after the setup to turn on hardware QoS. It needs a supported Marvell Prestera switch chip. |
 
 | Setting | Value |
 | --- | --- |
-| Bridge | `bridge-dante` with IGMP snooping and a local querier |
+| Bridge | `bridge-dante`, with IGMP snooping and a local querier |
 | Management address | `192.168.168.1/24` |
-| DHCP pool | `192.168.168.101` through `192.168.168.200` |
-| DHCP options 3 and 6 | Both omitted |
+| DHCP pool | `192.168.168.101` to `192.168.168.200` |
+| DHCP options 3 and 6 (gateway and DNS) | Not sent |
 
 ## Install the base configuration
 
 > [!WARNING]
-> The reset command erases the existing configuration and skips the automatic backup. It preserves user accounts. Save a backup off the switch if you need to restore the previous configuration. A failed import can leave the switch without a management IP address. Verify that you can log in locally through MAC WinBox or the serial console before resetting.
+> The reset deletes the current configuration and skips the automatic backup. User accounts are kept. If you might need the old configuration again, save a backup somewhere other than the switch. If the import fails, the switch can end up without a management IP address. Before you reset, make sure you can log in locally with MAC WinBox or the serial console. Both work without an IP address.
 
-1. Connect a management computer directly to the switch. Keep the audio network isolated from the office network. The scripts configure no WAN port or firewall. Check for other DHCP servers or IGMP queriers and make sure the subnet does not overlap with another adapter on the computer.
+1. Connect a management computer directly to the switch. Keep the audio network separate from the office network. The scripts set up no WAN port and no firewall. Check for other DHCP servers and IGMP queriers on the network. The subnet must not overlap with another adapter on the computer.
 
-2. Upload the base script through **Files** in WinBox. Use the `flash` directory if it exists. Verify the model, RouterOS version, interface count and full file path.
+2. In WinBox, upload the base script under Files. Use the `flash` folder if the switch has one. Then check the model, the RouterOS version, the number of interfaces and the full path of the file.
 
    ```routeros
    /system resource print
@@ -32,15 +32,15 @@ The target is a **MikroTik CRS326-24G-2S+RM** with a Marvell 98DX3236 switch chi
    /file print detail
    ```
 
-3. Use the command below if the file is listed as `flash/dante-switch-setup.rsc`. Otherwise, adjust the path first. Confirm the reset and wait for the switch to restart. The script waits 15 seconds for the interfaces to appear.
+3. If the file is listed as `flash/dante-switch-setup.rsc`, run the command below. If not, change the path first. Confirm the reset and wait for the switch to restart. The script first waits 15 seconds for the interfaces to appear.
 
    ```routeros
    /system reset-configuration no-defaults=yes skip-backup=yes keep-users=yes run-after-reset=flash/dante-switch-setup.rsc
    ```
 
-4. Renew the management computer’s DHCP lease and connect to `192.168.168.1`. If DHCP is unavailable, try an unused static address such as `192.168.168.2/24` with no gateway. If setup failed, inspect the log and current configuration before making changes. Running the script again over a partial configuration may cause duplicate entries or stop the import.
+4. Renew the DHCP lease on the management computer and connect to `192.168.168.1`. If you get no lease, set an unused static address such as `192.168.168.2/24` with no gateway. If the setup failed, look at the log and the current configuration before you change anything. Running the script again on a half-finished configuration can create duplicate entries or stop the import.
 
-## Verify the switch before going on air
+## Check the switch before you go on air
 
 ```routeros
 /log print where message~"run-after-reset|script|dhcp"
@@ -53,29 +53,29 @@ The target is a **MikroTik CRS326-24G-2S+RM** with a Marvell 98DX3236 switch chi
 /interface bridge mdb print detail
 ```
 
-- **Ports** — Expect 26 bridge ports on the CRS326-24G-2S+RM, including both SFP+ interfaces. Look for the `H` flag on active physical ports. The `hw=yes` setting alone does not confirm that hardware offloading is active.
-- **DHCP** — Check the Dante adapter’s IPv4 address and subnet mask. Verify that the lease supplies no gateway or DNS servers. Select the correct adapter in Dante Virtual Soundcard and disable Energy Efficient Ethernet (EEE) in the adapter driver if available.
-- **Multicast** — Use Wireshark on a receiving computer to check for IGMP queries and membership reports. On 7.25.3, expect queries from `192.168.168.1`. The bridge monitor may show `igmp-querier: none` while the local querier is sending queries.
-- **Clock and audio** — In Dante Controller, check that devices remain visible, the clock stays synchronized and audio runs without dropouts. Test for at least ten minutes with the expected stream load. Repeat after reconnecting a receiver.
+- The CRS326-24G-2S+RM should have 26 bridge ports, including both SFP+ ports. Active physical ports should show the `H` flag. The setting `hw=yes` on its own does not prove that hardware offloading works.
+- Check the IPv4 address and subnet mask of the Dante adapter. The lease should give no gateway and no DNS servers. Pick the right adapter in Dante Virtual Soundcard. Turn off Energy Efficient Ethernet (EEE) in the adapter driver if it has that option.
+- Run Wireshark on a receiving computer and look for IGMP queries and membership reports. On 7.25.3 the queries come from `192.168.168.1`. The bridge monitor can show `igmp-querier: none` even while the local querier sends queries.
+- In Dante Controller, check that the devices stay visible, the clock stays in sync and the audio has no dropouts. Test for at least ten minutes with the stream load you expect. Do it again after you reconnect a receiver.
 
-The 98DX3236 can block unknown multicast once it detects a querier. The exception for `224.0.0.0/24` covers mDNS (`224.0.0.251`). Dante PTP (`224.0.1.129` through `224.0.1.132`) and multicast audio use addresses outside that range. Check the multicast database (MDB) for the expected receiver ports even if all devices appear in Dante Controller.
+Once the 98DX3236 sees a querier, it can block unknown multicast. Addresses in `224.0.0.0/24` are an exception, and mDNS (`224.0.0.251`) is in that range. Dante PTP (`224.0.1.129` to `224.0.1.132`) and multicast audio are outside it. So check the multicast database (MDB) for the right receiver ports, even when every device shows up in Dante Controller.
 
 ## Optional hardware QoS
 
-QoS is generally optional on a dedicated, all-gigabit Dante audio network. Audinate requires QoS for networks with 100 Mbps devices or mixed 100 Mbps and gigabit links. This script trusts existing DSCP markings on every port. Dante Virtual Soundcard does not apply DSCP markings itself.
+On a dedicated Dante network where every link is gigabit, you usually do not need QoS. Audinate requires QoS when the network has 100 Mbps devices, or a mix of 100 Mbps and gigabit links. On every port, this script trusts the DSCP values that the packets already carry. Dante Virtual Soundcard does not set DSCP values itself.
 
 | Traffic | DSCP | Transmit queue |
 | --- | ---: | --- |
-| Time-critical PTP events | 56 | 7, served first |
-| Marked audio and other PTP traffic | 46 | 5, served next |
+| Time-critical PTP events | 56 | 7, sent first |
+| Marked audio and other PTP traffic | 46 | 5, sent next |
 
-The script uses RouterOS automatic DSCP mappings (`automap=yes`). Start with the default QoS configuration. Upload the script, verify the file path and import it once.
+The script relies on the automatic DSCP mapping in RouterOS (`automap=yes`), so start from the default QoS configuration. Upload the script, check the file path and import it once.
 
 ```routeros
 /import flash/dante-qos-crs3xx.rsc
 ```
 
-Check the profiles, mappings and queues. Replace `ether2` with the egress port connected to the receiver.
+Then check the profiles, mappings and queues. Replace `ether2` with the port that goes to the receiver.
 
 ```routeros
 /interface ethernet switch print detail
@@ -86,15 +86,24 @@ Check the profiles, mappings and queues. Replace `ether2` with the egress port c
 /interface ethernet switch qos port print stats where name=ether2
 ```
 
-On 7.25.3, expect `qos-hw-offloading=yes`, `trust-l3=keep` and `strict-priority` for traffic classes 7 and 5. Read the counters twice while a hardware transmitter is active. The `tx-queue7-packet` and `tx-queue5-packet` counters should increase as packets with the corresponding markings leave the port.
+On 7.25.3 you should see `qos-hw-offloading=yes`, `trust-l3=keep` and `strict-priority` on traffic classes 7 and 5. Read the counters twice while a hardware Dante device is sending. As packets leave the port, `tx-queue7-packet` should go up for DSCP 56 and `tx-queue5-packet` for DSCP 46.
 
-## Test coverage
+## What was tested
 
-The base script was tested on RouterOS CHR 7.25.3 in QEMU with four virtual Ethernet interfaces, both as a direct import and through `run-after-reset`. All four interfaces joined the bridge. DHCP offers and acknowledgments omitted options 3 and 6 even when the client explicitly requested them. Packet captures confirmed IGMP queries and selective forwarding of synthetic multicast traffic.
+The base script was tested on RouterOS CHR 7.25.3 in QEMU with four virtual Ethernet interfaces. It ran both as a normal import and through `run-after-reset`. All four interfaces joined the bridge. DHCP offers and acknowledgments left out options 3 and 6, even when the client asked for them. Packet captures showed IGMP queries. They also showed that the bridge did not flood test multicast traffic to all ports.
 
-CHR has no Marvell switch chip. Hardware offloading, the QoS import and audio with physical Dante devices remain unverified on the CRS326.
+CHR has no Marvell switch chip. Hardware offloading, the QoS import and audio with real Dante devices are still unverified on the CRS326.
 
 ## References
 
-- MikroTik · [Configuration management](https://manual.mikrotik.com/docs/getting-started/configuration-management/), [IGMP snooping](https://manual.mikrotik.com/docs/bridging-and-switching/user-guides/bridge-igmp-mld-snooping/) and [QoS for Dante](https://manual.mikrotik.com/docs/bridging-and-switching/quality-of-service/)
-- Audinate · [Network requirements](https://support.getdante.com/hc/en-gb/articles/6530356477599-What-do-network-administrators-need-to-know-about-Dante), [IGMP recommendations](https://support.getdante.com/hc/en-gb/articles/6164509527327-Recommended-IGMP-snooping-configuration-for-Dante) and [DSCP markings](https://support.getdante.com/hc/en-gb/articles/5508296234399-How-does-Dante-use-DSCP-Diffserv-priority-values-when-configuring-QoS)
+MikroTik:
+
+- [Configuration management](https://manual.mikrotik.com/docs/getting-started/configuration-management/)
+- [Bridge IGMP/MLD snooping](https://manual.mikrotik.com/docs/bridging-and-switching/user-guides/bridge-igmp-mld-snooping/)
+- [Quality of Service](https://manual.mikrotik.com/docs/bridging-and-switching/quality-of-service/), with the Dante example this QoS script is based on
+
+Audinate:
+
+- [What do network administrators need to know about Dante?](https://support.getdante.com/hc/en-gb/articles/6530356477599-What-do-network-administrators-need-to-know-about-Dante)
+- [Recommended IGMP snooping configuration for Dante](https://support.getdante.com/hc/en-gb/articles/6164509527327-Recommended-IGMP-snooping-configuration-for-Dante)
+- [How does Dante use DSCP/Diffserv priority values when configuring QoS?](https://support.getdante.com/hc/en-gb/articles/5508296234399-How-does-Dante-use-DSCP-Diffserv-priority-values-when-configuring-QoS)
